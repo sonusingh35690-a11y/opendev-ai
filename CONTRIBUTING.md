@@ -2,6 +2,23 @@
 
 Thank you for trying the project. Feedback and small, well-tested changes are welcome.
 
+## First contribution
+
+Try the [browser demo](https://sonusingh35690-a11y.github.io/opendev-ai/) on your phone or laptop.
+Pick one small task and [check existing issues](https://github.com/sonusingh35690-a11y/opendev-ai/issues) before starting.
+
+- **No setup needed.** Load the sample, switch to Hindi, and use the line
+  buttons. Expect four findings on lines 2 through 5. If a message is unclear,
+  [suggest a translation](https://github.com/sonusingh35690-a11y/opendev-ai/issues/new) with the rule ID and your wording.
+- **First Python test.** Add a test in `test_opendev.py` that runs the clean
+  patch through the SARIF CLI. Check exit code 0 and an empty results array.
+  Use the existing patch helper and a temporary file.
+- **First UI change.** Translate the empty editor hint in `index.html` when
+  Hindi is selected. Check both languages after Clear and Load sample.
+
+Use only invented snippets. The JSON download includes rule messages and
+line numbers. Check the file before sharing it publicly.
+
 ## Try the example without an API key
 
 From the repository root, run:
