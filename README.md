@@ -32,6 +32,20 @@ The CLI exits 0 on success, 1 for findings at the selected severity threshold,
 and 2 for input or network errors. By default only errors fail the check.
 Findings include path, new-side line number, rule ID, severity and explanation.
 
+## SARIF reports for code review
+
+Run from the repository root after committing your branch changes.
+
+```sh
+python /path/to/opendev.py --base main --format sarif --fail-on none > review.sarif
+```
+
+Open the file in a SARIF 2.1.0 viewer. Results include rule IDs, messages,
+file paths and new-side line numbers. Informational findings appear as notes.
+Use `--fail-on warning` to exit 1 after writing a report with warnings or errors.
+Check for exit 2 before importing the output. SARIF is local only and rejects
+`--ai`. Review paths before sharing a report. Source snippets are omitted.
+
 ## Rules
 
 | ID | Pattern | Severity |
@@ -92,6 +106,6 @@ private source code in issues. Run `python -m unittest -v` before opening a PR.
 
 ## Status and license
 
-Early-stage v0.1.1, MIT. The hosted API path is tested with a mock transport;
+Early-stage v0.2.0, MIT. The hosted API path is tested with a mock transport;
 live API calls require the user's own credentials. No claim of adoption,
 security certification or OpenAI endorsement is made.

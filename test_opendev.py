@@ -91,5 +91,41 @@ class ReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()):
             self.assertEqual(main(["--diff", str(Path(tmp) / "missing")]), 2)
 
+    def test_unicode_separator(self):
+        hits = inspect(patch("+x = '\u2028'", "+eval(value)"))
+        self.assertEqual(hits[0].line, 11)
+
+    def test_invalid_start(self):
+        with self.assertRaises(ValueError):
+            inspect("@@ -0,0 +0,1 @@\n+eval(x)\n")
+
+    def test_sarif_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.diff"
+            path.write_text(patch("+# TODO", "+eval(secret_input)", path="a #.py"))
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = main(["--diff", str(path), "--format", "sarif", "--fail-on", "warning"])
+            self.assertEqual(code, 1)
+            self.assertNotIn("secret_input", output.getvalue())
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["version"], "2.1.0")
+            results = report["runs"][0]["results"]
+            self.assertEqual([r["level"] for r in results], ["note", "warning"])
+            loc = results[1]["locations"][0]["physicalLocation"]
+            self.assertEqual(loc["artifactLocation"]["uri"], "a%20%23.py")
+            self.assertEqual(loc["region"]["startLine"], 11)
+
+    def test_sarif_no_ai(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err:
+            main(["--format", "sarif", "--ai"])
+        self.assertEqual(err.exception.code, 2)
+
+    def test_large_patch(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()):
+            path = Path(tmp) / "large.diff"
+            path.write_bytes(b"x" * 500001)
+            self.assertEqual(main(["--diff", str(path)]), 2)
+
 if __name__ == "__main__":
     unittest.main()
