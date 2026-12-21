@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Try OpenDev AI's local code review checks in your browser.">
+<title>OpenDev AI — Try code review</title>
+<style>
+:root{color-scheme:light;--ink:#18283d;--muted:#586980;--line:#dce5ed;--blue:#245de0;--bg:#f3f6fa;--green:#187653}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:#fff;border-bottom:1px solid var(--line)}.nav{max-width:1180px;margin:auto;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{font-size:20px;font-weight:750;letter-spacing:-.6px;display:flex;align-items:center;gap:10px}.logo{background:#214fc0;color:white;border-radius:9px;padding:6px 9px;font-family:monospace}.nav a{color:var(--blue);font-weight:650;text-decoration:none}main{max-width:1180px;margin:auto;padding:34px 24px 42px}.intro{margin-bottom:24px}.intro h1{font-size:clamp(28px,5vw,42px);line-height:1.12;letter-spacing:-1.2px;margin:0 0 8px}.intro p{color:var(--muted);margin:0;max-width:770px}.layout{display:grid;grid-template-columns:1.13fr 1fr;gap:20px}.panel{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 5px 20px #243b5310;overflow:hidden}.head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}.head h2{margin:0;font-size:17px}.editor{padding:18px 20px}.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:13px}button,select{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:9px 12px;cursor:pointer}button:hover{background:#e9effb}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #7295ff;outline-offset:2px}.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;width:100%;padding:13px}.primary:hover{background:#1747ba}.editor textarea{width:100%;min-height:310px;resize:vertical;background:#142138;color:#eef5ff;border:1px solid #253757;border-radius:10px;padding:16px;font:14px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:4}.hint{color:var(--muted);font-size:13px;margin:10px 0 14px}.counter{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:18px 20px 0}.stat{border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:12px;color:var(--muted)}.stat strong{display:block;font-size:24px;color:var(--ink)}.stat.err strong{color:#b42318}.stat.warn strong{color:#a85b05}.stat.info strong{color:#235dd4}#results{padding:18px 20px;display:grid;gap:10px;max-height:540px;overflow:auto}.finding{border:1px solid var(--line);border-left:4px solid #487be5;padding:12px 14px;border-radius:9px}.finding.warning{border-left-color:#d38a1d}.finding.error{border-left-color:#d34439}.finding .meta{text-transform:uppercase;font-size:11px;letter-spacing:.4px;font-weight:750;color:#48627e}.finding p{margin:5px 0 0;font-size:14px}.empty{color:var(--muted);padding:20px 0}.bottom{color:var(--muted);font-size:13px;margin-top:20px;display:flex;gap:8px;align-items:start}.dot{flex:none;background:var(--green);width:9px;height:9px;border-radius:50%;margin-top:5px}label{font-weight:650;font-size:14px;display:block;margin-bottom:8px}@media(max-width:760px){.layout{grid-template-columns:1fr}.nav,main{padding-left:16px;padding-right:16px}.editor textarea{min-height:240px}.nav a{font-size:13px}.head,.editor,#results{padding-left:14px;padding-right:14px}.counter{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<header><div class="nav"><div class="brand"><span class="logo">&lt;/&gt;</span> OpenDev AI</div><a href="https://github.com/sonusingh35690-a11y/opendev-ai">GitHub source ↗</a></div></header>
+<main>
+<section class="intro"><h1>Review code before you commit.</h1><p>Try seven local quality and security checks. Paste code, choose your report language, and see potential problems in seconds.</p></section>
+<div class="layout">
+<section class="panel"><div class="head"><h2>Code editor</h2><select id="lang" aria-label="Report language"><option value="en">English</option><option value="hi">हिन्दी</option></select></div><div class="editor">
+<div class="controls"><button id="sample" type="button">Load sample</button><button id="clean" type="button">Load clean sample</button><button id="clear" type="button">Clear</button></div>
+<label for="source">Paste code</label><textarea id="source" spellcheck="false" maxlength="100000" aria-describedby="hint"></textarea><p id="hint" class="hint">Demo checks every line you enter, not just Git diff additions.</p><button id="scan" class="primary" type="button">Run code review</button></div></section>
+<section class="panel" aria-label="Review results"><div class="head"><h2>Review results</h2><span id="status" role="status" style="font-size:13px;color:#586980">Ready</span></div>
+<div class="counter"><div class="stat err"><strong id="errors">0</strong>Errors</div><div class="stat warn"><strong id="warnings">0</strong>Warnings</div><div class="stat info"><strong id="infos">0</strong>Notes</div></div>
+<div id="results" aria-live="polite"><p class="empty">Run a review to see the findings here.</p></div></section>
+</div>
+<p class="bottom"><span class="dot"></span>Runs locally in your browser; code is not sent anywhere. This demo uses patterns, not an AI model. For optional OpenAI feedback use the Python CLI with your own API key. Results are advisory and can miss problems.</p>
+</main>
+<script>
+"use strict";
+const rules=[
+["OD001","warning",/\b(?:eval|exec)\s*\(/,"Review dynamic code execution; avoid untrusted input.","Dynamic code execution की जाँच करें; अविश्वसनीय input से बचें।"],
+["OD002","warning",/shell\s*=\s*True\b/,"Prefer an argument list and shell=False.","Argument list और shell=False का उपयोग करें।"],
+["OD003","warning",/\bverify\s*=\s*False\b/,"Do not disable TLS certificate verification.","TLS certificate verification बंद न करें।"],
+["OD004","info",/\b(?:TODO|FIXME)\b/,"Check whether this unfinished work needs an issue.","जाँचें कि अधूरे काम के लिए issue चाहिए या नहीं।"],
+["OD005","error",/\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*["'][^"'\s]{12,}["']/i,"Possible hardcoded credential; use a secret store.","संभावित hardcoded credential; secret store में रखें।"],
+["OD006","warning",/\bexcept\s*:\s*(?:#.*)?$/,"Catch a specific exception rather than a bare except.","Bare except की जगह specific exception पकड़ें।"],
+["OD007","error",/(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})/,"Possible credential pattern.","संभावित credential pattern।"]
+];
+const sample="# Example only — do not run this code\n# TODO: replace unsafe expression evaluation\nresult = eval(user_input)\npassword = \"fictional-sample-credential\"\nresponse = requests.get(url, verify=False)\n";
+const clean="def add_numbers(a, b):\n    return a + b\n\nprint(add_numbers(2, 3))\n";
+function review(source,lang){const findings=[];source.split(/\r?\n/).forEach((line,i)=>{for(const [id,level,regex,en,hi] of rules)if(regex.test(line))findings.push({id,level,line:i+1,message:lang==="hi"?hi:en});});return findings;}
+const el=id=>document.getElementById(id);
+function render(){const src=el("source").value;const lang=el("lang").value;const list=review(src,lang);for(const [level,id] of [["error","errors"],["warning","warnings"],["info","infos"]])el(id).textContent=list.filter(f=>f.level===level).length;el("results").replaceChildren();el("status").textContent=src.trim()?list.length+" finding(s)":"No code entered";if(!list.length){const p=document.createElement("p");p.className="empty";p.textContent=src.trim()?(lang==="hi"?"इन नियमों से कोई समस्या नहीं मिली। यह सुरक्षा की गारंटी नहीं है।":"No findings from these rules. This is not a security guarantee."):"Paste code or load an example first.";el("results").append(p);return;}for(const f of list){const row=document.createElement("article");row.className="finding "+f.level;const meta=document.createElement("div");meta.className="meta";meta.textContent=f.level+" · "+f.id+" · Line "+f.line;const desc=document.createElement("p");desc.textContent=f.message;row.append(meta,desc);el("results").append(row);}}
+el("sample").addEventListener("click",()=>{el("source").value=sample;render();});el("clean").addEventListener("click",()=>{el("source").value=clean;render();});el("clear").addEventListener("click",()=>{el("source").value="";render();el("source").focus();});el("scan").addEventListener("click",render);el("lang").addEventListener("change",render);el("source").value=sample;render();
+</script>
+</body></html>
