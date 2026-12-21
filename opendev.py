@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from urllib.parse import quote
 import os
 import re
 import subprocess
@@ -12,7 +13,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import URLError
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 MAX_BYTES = 500_000
 RULES = [
     ("OD001", "warning", re.compile(r"\b(?:eval|exec)\s*\("), "Review dynamic code execution; avoid untrusted input.", "Dynamic code execution की जाँच करें; अविश्वसनीय input से बचें।"),
@@ -68,7 +69,9 @@ def inspect(diff, lang="en"):
     """Inspect added lines, validating hunk counts and tracking new-side lines."""
     path, line, old_left, new_left = "", 0, 0, 0
     findings = []
-    for raw in diff.splitlines():
+    # Unicode line separators and form feeds can occur inside source lines.
+    for raw in diff.split("\n"):
+        raw = raw.removesuffix("\r")
         if raw == r"\ No newline at end of file":
             continue
         if old_left or new_left:
@@ -102,6 +105,8 @@ def inspect(diff, lang="en"):
             old_left = int(match.group(2) or "1")
             line = int(match.group(3))
             new_left = int(match.group(4) or "1")
+            if new_left and not line:
+                raise ValueError("Invalid new-side line number.")
     if old_left or new_left:
         raise ValueError("Truncated diff hunk.")
     return findings
@@ -148,6 +153,33 @@ def ai_review(diff, language, model, key, transport=urlopen):
         raise ValueError("AI returned no review text.")
     return text
 
+def sarif_report(hits):
+    levels = {"info": "note", "warning": "warning", "error": "error"}
+    results = []
+    for hit in hits:
+        uri = quote(hit.path, safe="/")
+        results.append({
+            "ruleId": hit.rule,
+            "level": levels[hit.severity],
+            "message": {"text": hit.message},
+            "locations": [{"physicalLocation": {
+                "artifactLocation": {"uri": uri},
+                "region": {"startLine": hit.line},
+            }}],
+        })
+    driver = {"name": "OpenDev AI", "version": VERSION,
+              "rules": [{"id": rule} for rule in sorted({h.rule for h in hits})]}
+    return {"version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": results}]}
+
+
+def read_patch(path):
+    with path.open("rb") as stream:
+        data = stream.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("Diff exceeds 500 KB; split it into smaller reviews.")
+    return data.decode("utf-8")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     group = p.add_mutually_exclusive_group()
@@ -155,14 +187,16 @@ def main(argv=None):
     group.add_argument("--base", help="Compare merge-base of ref with HEAD")
     group.add_argument("--staged", action="store_true", help="Inspect staged changes")
     p.add_argument("--lang", choices=("en", "hi"), default="en")
-    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.add_argument("--format", choices=("text", "json", "sarif"), default="text")
     p.add_argument("--fail-on", choices=("none", "error", "warning"), default="error")
     p.add_argument("--ai", action="store_true", help="Send diff to OpenAI (opt-in)")
     p.add_argument("--model", default=os.getenv("OPENAI_MODEL", "gpt-5-mini"))
     p.add_argument("--version", action="version", version=VERSION)
     args = p.parse_args(argv)
+    if args.ai and args.format == "sarif":
+        p.error("SARIF supports local checks only. Use JSON for AI feedback.")
     try:
-        diff = args.diff.read_text(encoding="utf-8") if args.diff else git_diff(args.base, args.staged)
+        diff = read_patch(args.diff) if args.diff else git_diff(args.base, args.staged)
         if len(diff.encode("utf-8")) > MAX_BYTES:
             raise ValueError("Diff exceeds 500 KB; split it into smaller reviews.")
         hits = inspect(diff, args.lang)
@@ -171,7 +205,9 @@ def main(argv=None):
         # Avoid printing raw network error bodies or credential-bearing source text.
         print("OpenDev error: " + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__), file=sys.stderr)
         return 2
-    if args.format == "json":
+    if args.format == "sarif":
+        print(json.dumps(sarif_report(hits), ensure_ascii=False, indent=2))
+    elif args.format == "json":
         print(json.dumps({"version": VERSION, "findings": [asdict(f) for f in hits], "ai_review": ai}, ensure_ascii=False, indent=2))
     else:
         for f in hits:
