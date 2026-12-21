@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import URLError
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 MAX_BYTES = 500_000
 RULES = [
     ("OD001", "warning", re.compile(r"\b(?:eval|exec)\s*\("), "Review dynamic code execution; avoid untrusted input.", "Dynamic code execution की जाँच करें; अविश्वसनीय input से बचें।"),
@@ -33,36 +33,77 @@ class Finding:
     severity: str
     message: str
 
+def header_path(raw):
+    """Decode Git's C-quoted filename, including UTF-8 octal byte escapes."""
+    token = raw[4:].split("\t", 1)[0]
+    if token.startswith('"'):
+        if not token.endswith('"'):
+            raise ValueError("Malformed quoted diff path.")
+        escaped = token[1:-1]
+        data = bytearray()
+        i = 0
+        escapes = {"t": 9, "n": 10, "r": 13, "b": 8, "f": 12,
+                   "v": 11, "a": 7, '"': 34, "\\": 92}
+        while i < len(escaped):
+            if escaped[i] != "\\":
+                data.extend(escaped[i].encode("utf-8"))
+                i += 1
+                continue
+            i += 1
+            if i >= len(escaped):
+                raise ValueError("Malformed quoted diff path.")
+            if escaped[i] in escapes:
+                data.append(escapes[escaped[i]])
+                i += 1
+            else:
+                octal = escaped[i:i+3]
+                if not re.fullmatch(r"[0-7]{3}", octal) or int(octal, 8) > 255:
+                    raise ValueError("Malformed quoted diff path.")
+                data.append(int(octal, 8))
+                i += 3
+        token = data.decode("utf-8", errors="replace")
+    return "" if token == "/dev/null" else token[2:] if token.startswith(("a/", "b/")) else token
+
 def inspect(diff, lang="en"):
-    """Inspect new-side additions only; never include source text in findings."""
-    path, line, in_hunk = "", 0, False
+    """Inspect added lines, validating hunk counts and tracking new-side lines."""
+    path, line, old_left, new_left = "", 0, 0, 0
     findings = []
     for raw in diff.splitlines():
+        if raw == r"\ No newline at end of file":
+            continue
+        if old_left or new_left:
+            sign = raw[:1]
+            if sign not in ("+", "-", " "):
+                raise ValueError("Malformed or truncated diff hunk.")
+            if sign in ("-", " "):
+                old_left -= 1
+            if sign in ("+", " "):
+                new_left -= 1
+            if min(old_left, new_left) < 0:
+                raise ValueError("Diff hunk line count mismatch.")
+            if sign == "+" and path:
+                added = raw[1:]
+                for rule, severity, pattern, en, hi in RULES:
+                    if pattern.search(added):
+                        findings.append(Finding(path, line, rule, severity, hi if lang == "hi" else en))
+                if KNOWN_SECRET.search(added):
+                    findings.append(Finding(path, line, "OD007", "error", "Possible credential pattern." if lang == "en" else "संभावित credential pattern।"))
+            if sign in ("+", " "):
+                line += 1
+            continue
         if raw.startswith("diff --git "):
-            path, line, in_hunk = "", 0, False
+            path = ""
+        elif raw.startswith("+++ "):
+            path = header_path(raw)
         elif raw.startswith("@@ "):
-            match = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", raw)
-            in_hunk = bool(match and path)
-            if match:
-                line = int(match.group(1))
-        elif not in_hunk and raw.startswith("+++ "):
-            path = raw[4:].split("\t", 1)[0]
-            if path.startswith("b/"):
-                path = path[2:]
-            if path == "/dev/null":
-                path = ""
-        elif in_hunk and raw.startswith("+"):
-            added = raw[1:]
-            for rule, severity, pattern, en, hi in RULES:
-                if pattern.search(added):
-                    findings.append(Finding(path, line, rule, severity, hi if lang == "hi" else en))
-            if KNOWN_SECRET.search(added):
-                findings.append(Finding(path, line, "OD007", "error", "Possible credential pattern." if lang == "en" else "संभावित credential pattern।"))
-            line += 1
-        elif in_hunk and raw.startswith(" "):
-            line += 1
-        elif in_hunk and not raw.startswith(("-", "\\")):
-            in_hunk = False
+            match = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw)
+            if not match:
+                raise ValueError("Malformed diff hunk header.")
+            old_left = int(match.group(2) or "1")
+            line = int(match.group(3))
+            new_left = int(match.group(4) or "1")
+    if old_left or new_left:
+        raise ValueError("Truncated diff hunk.")
     return findings
 
 def git_diff(base=None, staged=False):
@@ -85,7 +126,7 @@ def ai_review(diff, language, model, key, transport=urlopen):
         raise ValueError("Possible credentials detected; AI review blocked.")
     # Include both sides: deleted and context lines can contain credentials too.
     for line in diff.splitlines():
-        if RULES[4][2].search(line) or (line.startswith(("+++ ", "--- ")) and PRIVATE_PATH.search(line[4:].removeprefix("a/").removeprefix("b/"))):
+        if RULES[4][2].search(line) or (line.startswith(("+++ ", "--- ")) and PRIVATE_PATH.search(header_path(line))):
             raise ValueError("Possible secrets or sensitive file paths; AI review blocked.")
     body = {
         "model": model,

@@ -44,7 +44,7 @@ Findings include path, new-side line number, rule ID, severity and explanation.
 
 These are conservative text heuristics, not a full parser, linter or security
 audit. They can flag examples and miss real issues. Review findings manually.
-Binary files, untracked files and deleted lines are not analyzed by local checks.
+Binary files, untracked files and deleted lines are not analyzed by local checks. Malformed or truncated hunks fail rather than silently yielding incomplete results.
 
 ## Optional AI review
 
@@ -90,6 +90,6 @@ private source code in issues. Run `python -m unittest -v` before opening a PR.
 
 ## Status and license
 
-Early-stage v0.1.0, MIT. The hosted API path is tested with a mock transport;
+Early-stage v0.1.1, MIT. The hosted API path is tested with a mock transport;
 live API calls require the user's own credentials. No claim of adoption,
 security certification or OpenAI endorsement is made.

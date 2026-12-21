@@ -5,10 +5,10 @@ import unittest
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 
-from opendev import inspect, ai_review, main
+from opendev import inspect, ai_review, main, header_path
 
 def patch(*lines, path="sample.py"):
-    return "\n".join([f"diff --git a/{path} b/{path}", f"--- a/{path}", f"+++ b/{path}", "@@ -10,1 +10,5 @@", *lines]) + "\n"
+    return "\n".join([f"diff --git a/{path} b/{path}", f"--- a/{path}", f"+++ b/{path}", f"@@ -10,{sum(line.startswith(('-', ' ')) for line in lines)} +10,{sum(line.startswith(('+', ' ')) for line in lines)} @@", *lines]) + "\n"
 
 class ReviewTests(unittest.TestCase):
     def test_added_only_and_line_numbers(self):
@@ -38,6 +38,36 @@ class ReviewTests(unittest.TestCase):
     def test_ai_private_path_guard(self):
         with self.assertRaisesRegex(ValueError, "sensitive"):
             ai_review(patch("+x=1", path=".env"), "en", "mock", "test", transport=lambda *a, **k: self.fail())
+
+    def test_quoted_utf8_path(self):
+        data = patch("+eval(value)", path="placeholder")
+        data = data.replace("+++ b/placeholder", r'+++ "b/caf\303\251.py"')
+        self.assertEqual(inspect(data)[0].path, "café.py")
+
+    def test_nested_prefix_path(self):
+        self.assertEqual(header_path("--- a/b/example.py"), "b/example.py")
+
+    def test_quoted_sensitive_file(self):
+        data = patch("+x=1").replace("+++ b/sample.py", '+++ "b/.env"')
+        with self.assertRaisesRegex(ValueError, "sensitive"):
+            ai_review(data, "en", "mock", "test", transport=lambda *a, **k: self.fail())
+
+    def test_removed_credential_blocked(self):
+        data = patch('-password = "fictional-credential-1234"', "+x=1")
+        with self.assertRaisesRegex(ValueError, "secrets"):
+            ai_review(data, "en", "mock", "test", transport=lambda *a, **k: self.fail())
+
+    def test_truncated_hunk(self):
+        with self.assertRaisesRegex(ValueError, "Truncated"):
+            inspect("@@ -1,0 +1,2 @@\n+x=1")
+
+    def test_plain_patch_multiple_files(self):
+        data = "--- a/a.py\n+++ b/a.py\n@@ -1,0 +1 @@\n+eval(x)\n"
+        data += "--- a/b.py\n+++ b/b.py\n@@ -1,0 +3 @@\n+eval(y)\n"
+        self.assertEqual([(f.path, f.line) for f in inspect(data)], [("a.py", 1), ("b.py", 3)])
+
+    def test_no_newline_marker(self):
+        self.assertEqual(len(inspect(patch("+eval(x)") + r"\ No newline at end of file")), 1)
 
     def test_ai_mock(self):
         def transport(request, timeout):
