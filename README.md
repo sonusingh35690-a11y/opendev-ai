@@ -7,6 +7,15 @@ patterns in new lines, produce machine-readable reports, and optionally request
 AI-assisted feedback in English or Hindi. No API key or dependencies are needed
 for local checks.
 
+[First contribution ideas](CONTRIBUTING.md#first-contribution) · [Report a problem](https://github.com/sonusingh35690-a11y/opendev-ai/issues/new)
+
+## Try the browser demo
+
+Load the sample and select **Go to line 3** to highlight the expression
+that triggered OD001. Try Hindi from the language menu. Choose **Download JSON**
+to save findings without source text. After editing, run the review again.
+The browser checks all pasted lines. The CLI checks additions in a diff.
+
 ## Quick start
 
 Requires Python 3.10+ and Git for repository scanning.
