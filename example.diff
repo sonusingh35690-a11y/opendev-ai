@@ -1,0 +1,9 @@
+diff --git a/example.py b/example.py
+--- a/example.py
++++ b/example.py
+@@ -1,2 +1,4 @@
+ def show(value):
+-    print(value)
++    # TODO: replace the unsafe expression evaluation
++    result = eval(value)
++    print(result)
