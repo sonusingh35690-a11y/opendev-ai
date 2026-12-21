@@ -1,5 +1,7 @@
 # OpenDev AI
 
+**[Try the free browser demo](https://sonusingh35690-a11y.github.io/opendev-ai/)** — paste code and see local checks in English or Hindi; no API key needed.
+
 Local-first Git change reviewer for small open-source teams. Find common risky
 patterns in new lines, produce machine-readable reports, and optionally request
 AI-assisted feedback in English or Hindi. No API key or dependencies are needed
